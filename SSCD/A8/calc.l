@@ -1,5 +1,5 @@
 %{
-#include "calc.tab.h"
+#include "calc.tab.h" //if using bison. if using yacc/byacc use "y.tab.h"
 #include <stdlib.h>
 %}
 

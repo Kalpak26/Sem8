@@ -1,0 +1,7 @@
+START   200
+LOOP    MOV     AREG    X
+        ADD     BREG    Y
+        SUB     AREG    X
+X       DC      5
+Y       DS      2
+        END

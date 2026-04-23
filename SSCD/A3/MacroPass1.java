@@ -1,135 +1,90 @@
+package A3;
+
 import java.util.*;
+import java.io.*;
 
 public class MacroPass1 {
+    // Data Structures MNT, MDT, ALA
+    static List<String> MDT = new ArrayList<>();
+    static Map<String, Integer> MNT = new LinkedHashMap<>();
+    static List<String> ALA = new ArrayList<>();
 
-    // --- Data Structures ---
-    static List<String> mdt = new ArrayList<>();
-    
-    // CORRECTION: Map the Name to the MNTEntry Object.
-    // This gives us O(1) lookup speed BUT keeps the detailed table data (Index, pointers).
-    static Map<String, MNTEntry> mnt = new LinkedHashMap<>();
-    
-    static List<String> ala = new ArrayList<>(); 
+    public static void main(String[] args) throws IOException {
+        // Read input file
+        BufferedReader br = new BufferedReader(new FileReader("input.txt"));
+        String line;
+        boolean inMacro = false;
+        int mdtPtr = 1;
 
-    // We bring back the Helper Class because a Table usually holds multiple properties.
-    static class MNTEntry {
-        int index;      // The Macro's serial number (1, 2, 3...)
-        String name;    // The Macro Name
-        int mdtIndex;   // Pointer to MDT
+        // Process each line of input code
+        while((line = br.readLine()) != null) {
+            String[] words = line.trim().split("\\s+");
 
-        MNTEntry(int index, String name, int mdtIndex) {
-            this.index = index;
-            this.name = name;
-            this.mdtIndex = mdtIndex;
-        }
-    }
-
-    public static void main(String[] args) {
-        String[][] input = {
-            {null, "MACRO", null, null},
-            {null, "INCR", "&ARG1", null},
-            {null, "ADD", "AREG", "&ARG1"},
-            {null, "SUB", "BREG", "&ARG1"},
-            {null, "MOVER", "AREG", "B"},
-            {null, "MEND", null, null},
-            {null, "START", "100", null},
-            {null, "INCR", "DATA1", null},
-            {null, "END", null, null}
-        };
-
-        pass1(input);
-        printTables();
-    }
-
-    private static void pass1(String[][] source) {
-        boolean isMacroDefinition = false;
-        boolean isPrototype = false;
-        int mntCounter = 1; // We need to manually track the Index now
-
-        for (String[] line : source) {
-            String opcode = line[1];
-            String op1 = line[2];
-            String op2 = line[3];
-
-            if ("MACRO".equals(opcode)) {
-                isMacroDefinition = true;
-                isPrototype = true;
-                ala.clear(); 
+            // Check for MACRO Start
+            if (words[0].equalsIgnoreCase("MACRO")) {
+                inMacro = true;
                 continue;
             }
 
-            if (isMacroDefinition) {
-                if ("MEND".equals(opcode)) {
-                    mdt.add("MEND");
-                    isMacroDefinition = false;
-                } 
-                else if (isPrototype) {
-                    // --- REFACTORED LOGIC ---
-                    // 1. Create the Entry Object with all details (Index, Name, Pointer)
-                    MNTEntry entry = new MNTEntry(mntCounter++, opcode, mdt.size());
-                    
-                    // 2. Store it in Map for O(1) Access by Name
-                    mnt.put(opcode, entry);
-
-                    // Add Args to ALA
-                    if (op1 != null && op1.startsWith("&")) ala.add(op1);
-                    if (op2 != null && op2.startsWith("&")) ala.add(op2);
-
-                    // Add Prototype to MDT
-                    mdt.add(opcode + " " + formatOperands(op1, op2));
-                    isPrototype = false;
-                } 
-                else {
-                    // Body Substitution
-                    String subOp1 = substituteIndex(op1);
-                    String subOp2 = substituteIndex(op2);
-                    mdt.add(opcode + " " + formatOperands(subOp1, subOp2));
+            if (inMacro) {
+                // If single word and not MEND, it's macro name
+                if (words.length == 1 && !words[0].equalsIgnoreCase("MEND")) {
+                    MNT.put(words[0], mdtPtr);
+                    continue;
                 }
+
+                // if we hit MEND, end the macro definition
+                if (words[0].equalsIgnoreCase("MEND")) {
+                    MDT.add("MEND");
+                    mdtPtr++;
+                    inMacro = false;
+                    continue;
+                }
+
+                // Process macro definition lines
+                StringBuilder mdtLine =  new StringBuilder();
+                
+                for (String word : words) {
+                    // dummy argument handling
+                    if (word.startsWith("&")){
+                        if (ALA.contains(word)) {
+                            // if already in ALA, use #index
+                            int index = ALA.indexOf(word) + 1;
+                            mdtLine.append("#").append(index).append(" ");
+                        }
+                        else {
+                            // First time seeing it! Keep as-is, then add to ALA
+                            mdtLine.append(word).append(" ");
+                            ALA.add(word);
+                        }
+                    }
+                    else {
+                            // Normal instruction word (like ADD, AREG)
+                            mdtLine.append(word).append(" ");
+                        }
+                }
+
+                // Add processed line to MDT
+                MDT.add(mdtLine.toString().trim());
+                mdtPtr++;
             }
         }
-    }
 
-    private static String substituteIndex(String arg) {
-        if (arg == null) return null;
-        int index = ala.indexOf(arg);
-        return (index != -1) ? "#" + (index + 1) : arg;
-    }
-
-    private static String formatOperands(String op1, String op2) {
-        if (op1 == null && op2 == null) return "";
-        if (op1 != null && op2 == null) return op1;
-        return op1 + ", " + op2;
-    }
-
-    private static void printTables() {
-        System.out.println("=== OUTPUT TABLES (PASS 1 - ROBUST) ===");
-
-        System.out.println("\nMDT (Macro Definition Table)");
-        System.out.println("-----------------------------");
-        System.out.printf("| %-10s | %-25s |\n", "Index", "Instruction");
-        System.out.println("-----------------------------");
-        for (int i = 0; i < mdt.size(); i++) {
-            System.out.printf("| %-10d | %-25s |\n", i, mdt.get(i));
+        System.out.println("--- MDT ---");
+        for(int i = 0; i < MDT.size(); i++) {
+            System.out.println((i+1) + " | " + MDT.get(i));
         }
 
-        System.out.println("\nMNT (Macro Name Table) - Map<String, MNTEntry>");
-        System.out.println("----------------------------------------");
-        System.out.printf("| %-10s | %-10s | %-10s |\n", "MNT Index", "Name", "MDT Index");
-        System.out.println("----------------------------------------");
-        
-        // Iterating over the values of the Map gives us the Entry objects
-        for (MNTEntry entry : mnt.values()) {
-            System.out.printf("| %-10d | %-10s | %-10d |\n", entry.index, entry.name, entry.mdtIndex);
+        System.out.println("--- MNT ---");
+        for(Map.Entry<String, Integer> entry : MNT.entrySet()) {
+            System.out.println(entry.getKey() + " | " + entry.getValue());
         }
-        System.out.println("----------------------------------------");
 
-        System.out.println("\nALA (Argument List Array)");
-        System.out.println("-----------------------------");
-        System.out.printf("| %-10s | %-15s |\n", "Index", "Dummy Argument");
-        System.out.println("-----------------------------");
-        for (int i = 0; i < ala.size(); i++) {
-            System.out.printf("| %-10d | %-15s |\n", (i + 1), ala.get(i));
+        System.out.println("--- ALA ---");
+        for(int i=0; i < ALA.size(); i++) {
+            System.out.println((i+1) + " | " + ALA.get(i));
         }
-        System.out.println("-----------------------------");
+
+        br.close();
     }
 }
